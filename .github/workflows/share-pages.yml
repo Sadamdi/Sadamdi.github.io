@@ -1,0 +1,35 @@
+# Rebuilds p/<project>/ (one share page per project) from the Sadamverse-Blog repo: same names, summaries and
+# #p/<project> links as the site. index.html, og.jpg and foto.png are kept by hand and never touched here.
+name: Project share pages
+on:
+  schedule:
+    - cron: '17 */6 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+concurrency:
+  group: share-pages
+  cancel-in-progress: false
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/checkout@v4
+        with:
+          repository: Sadamdi/Sadamverse-Blog
+          path: _src
+      - name: Build p/
+        run: |
+          SITE=https://sadamverse.wuaze.com SHARE=https://sadamdi.github.io OG=og.jpg ROOT=0 node _src/share/build.mjs _out
+          rm -rf p && mv _out/p p && rm -rf _out _src
+      - name: Commit if anything changed
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          git add -A p
+          if git diff --cached --quiet; then echo "p/ is up to date"; exit 0; fi
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' commit -q -m "Update project share pages"
+          git push
+          gh api -X POST "repos/${{ github.repository }}/pages/builds" >/dev/null || echo "::notice::Pages build request skipped; the push starts one anyway"
